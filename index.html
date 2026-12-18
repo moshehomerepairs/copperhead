@@ -306,7 +306,7 @@ body.has-acts #toast{bottom:calc(var(--nav) + 86px + env(safe-area-inset-bottom,
 <script>
 (function(){
 "use strict";
-const VERSION='1.12.0';
+const VERSION='1.13.0';
 const errLog=[];const trail=[];
 window.addEventListener('error',e=>{errLog.push(new Date().toISOString().slice(11,19)+' '+String(e.message||e.error||'error').slice(0,200)+(e.lineno?' (line '+e.lineno+')':''));if(errLog.length>10)errLog.shift();});
 window.addEventListener('unhandledrejection',e=>{errLog.push(new Date().toISOString().slice(11,19)+' '+String((e.reason&&e.reason.message)||e.reason||'promise error').slice(0,200));if(errLog.length>10)errLog.shift();});
@@ -349,6 +349,7 @@ const normName=n=>String(n||'').toLowerCase().replace(/^(rabbi|mrs?\.?|ms\.?|dr\
 const isTyping=el=>!!el&&(el.tagName==='TEXTAREA'||el.tagName==='SELECT'||(el.tagName==='INPUT'&&!['checkbox','radio','button','submit','file'].includes(el.type)));
 
 const ICON={
+  maaser:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>',
   today:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18M9 15l2 2 4-4"/></svg>',
   jobs:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg>',
   customers:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/></svg>',
@@ -379,8 +380,8 @@ const OPEN=['new','waiting','followup','scheduled','done','unpaid'];
 const METHODS=['Zelle','Cash','Check','Card','Venmo','Other'];
 const SOURCES=['Referral','Repeat customer','WhatsApp group','Chabad / shul','Google','Nextdoor','Flyer','Other'];
 const DEF={business:'Moshe Home Repairs',signName:'Moshe',bizPhone:'',bizEmail:'moshehomerepairs@gmail.com',serviceFee:125,includedHours:1,hourlyRate:85,rates:[{name:'Standard',fee:125,inc:1,rate:85},{name:'Basic',fee:115,inc:1,rate:75},{name:'Plus',fee:125,inc:1,rate:90},{name:'Premium',fee:150,inc:1,rate:100}],defaultRate:0,markupOn:false,markupPct:15,markupFlat:0,sukkahOn:true,sukkahStart:'08-01',payment:'Zelle, cash, or check',reviewLink:'',monthlyGoal:0};
-const TBL={Customers:'customers',Jobs:'jobs',Payments:'payments',Photos:'photos',Todos:'todos',Shopping:'shopping'};
-const empty=()=>({customers:[],jobs:[],payments:[],photos:[],todos:[],shopping:[],settings:clone(DEF)});
+const TBL={Customers:'customers',Jobs:'jobs',Payments:'payments',Photos:'photos',Todos:'todos',Shopping:'shopping',Maaser:'maaser'};
+const empty=()=>({customers:[],jobs:[],payments:[],photos:[],todos:[],shopping:[],maaser:[],settings:clone(DEF)});
 let D=empty();
 let conn=lsGet('mhr-conn',null);
 let outbox=lsGet('mhr-outbox',[]);
@@ -405,6 +406,7 @@ function normalize(d){
   o.photos=(d.photos||[]);
   o.shopping=(d.shopping||[]).map(x=>Object.assign({},x,{id:String(x.id),jobId:String(x.jobId||''),price:x.price===''||x.price==null?'':num(x.price),matAdded:num(x.matAdded),bought:x.bought===true||String(x.bought).toLowerCase()==='true'}));
   o.todos=(d.todos||[]).map(t=>Object.assign({},t,{id:String(t.id),due:normDate(t.due),done:t.done===true||['true','yes','x','done'].includes(String(t.done).toLowerCase())}));
+  o.maaser=(d.maaser||[]).map(x=>Object.assign({},x,{id:String(x.id),date:normDate(x.date),amount:num(x.amount)}));
   o.settings=Object.assign(clone(DEF),d.settings||{});
   if(!Array.isArray(o.settings.rates)||!o.settings.rates.length)o.settings.rates=clone(DEF.rates);
   while(o.settings.rates.length<4)o.settings.rates.push({name:'',fee:'',inc:1,rate:''});
@@ -1077,7 +1079,7 @@ const pUp=()=>{pDown=false;setTimeout(()=>{if(pending&&!pDown){pending=false;ren
 document.addEventListener('pointerup',pUp,true);document.addEventListener('pointercancel',pUp,true);
 
 function renderTop(){
-  const r=route();const titles={lists:'Lists',sukkah:'Sukkah season',today:'Today',jobs:'Jobs',waiting:'Waiting list',customers:'Customers',money:'Money',settings:'Settings',new:'New job'};
+  const r=route();const titles={lists:'Lists',sukkah:'Sukkah season',today:'Today',jobs:'Jobs',waiting:'Jobs',maaser:'Maaser',customers:'Customers',money:'Money',settings:'Settings',new:'New job'};
   let title=titles[r.v]||'';let back=false;
   let sub='';
   if(r.v==='job'){const j=getJob(r.id);const c=j&&getCust(j.customerId);title=j?(c&&c.name)||'No customer':'Job';sub=j?j.title||'':'';back=true;}
@@ -1094,8 +1096,8 @@ function renderTop(){
 }
 function renderNav(){
   const r=route();const nav=$('#nav');if(!conn){nav.hidden=true;$('#acts').hidden=true;document.body.classList.remove('has-acts');return;}
-  const tabs=[['today','Today',0],['jobs','Jobs',0],['waiting','Waiting',D.jobs.filter(isWaiting).length],['lists','Lists',0],['customers','Customers',0],['money','Money',0]];
-  const active=r.v==='job'?'jobs':r.v==='customer'?'customers':r.v;
+  const tabs=[['today','Today',0],['jobs','Jobs',0],['lists','Lists',0],['customers','Customers',0],['money','Money',0],['maaser','Maaser',0]];
+  const active=r.v==='job'||r.v==='waiting'?'jobs':r.v==='customer'?'customers':r.v;
   nav.innerHTML=`<div class="nav-in"><a class="side-brand" href="#today" aria-label="Today"><img src="mark.png" alt=""><span><b>MOSHE</b><span>HOME REPAIRS</span></span></a><div class="side-acts"><button class="btn p" data-act="quickOpen">${ICON.bolt} Quick add</button><a class="btn" href="#new">+ New job</a></div>${tabs.map(([k,l,n])=>`<a href="#${k}" ${active===k?'aria-current="page"':''}>${ICON[k]}${l}${n?`<span class="dot" style="background:var(--muted)">${n}</span>`:''}</a>`).join('')}</div>`;
   nav.hidden=false;const showActs=['today','jobs','waiting'].includes(r.v);$('#acts').hidden=!showActs;document.body.classList.toggle('has-acts',showActs);
   const fq=$('#fabq');if(fq&&!fq.dataset.done){fq.innerHTML=ICON.bolt+' Quick add';fq.dataset.done='1';}
@@ -1107,7 +1109,7 @@ function render(){
   const r=route();
   if(!conn){renderSaveBar();if(!$('#su-url'))main.innerHTML=viewSetup();return;}
   if(!sync.loaded&&!D.customers.length&&!D.jobs.length&&sync.busy){main.innerHTML='<p class="empty">Loading your jobs…</p>';return;}
-  const V={lists:viewLists,sukkah:viewSukkah,today:viewToday,jobs:viewJobs,waiting:viewWaiting,job:viewJob,customers:viewCustomers,customer:viewCustomer,new:viewNew,money:viewMoney,settings:viewSettings}[r.v]||viewToday;
+  const V={lists:viewLists,sukkah:viewSukkah,today:viewToday,jobs:viewJobs,waiting:()=>{ui.jobFilter='waiting';try{history.replaceState(history.state,'','#jobs');curHash='#jobs';}catch(e){}return viewJobs();},maaser:viewMaaser,job:viewJob,customers:viewCustomers,customer:viewCustomer,new:viewNew,money:viewMoney,settings:viewSettings}[r.v]||viewToday;
   // Keep whatever is being typed (and unsaved boxes like "Add a to-do") when the screen refreshes.
   const key=r.v+'/'+r.id;const keep={};let act=null,sel=null;
   if(main.dataset.key===key){
@@ -1132,7 +1134,7 @@ const SPLIT={
 let curHash=location.hash||'#today';
 /* Phone back button: switching tabs doesn't pile up. Today is the bottom of the stack (back leaves the app),
    a main tab sits one above it (back goes to Today), and pages opened from there stack on top. */
-const MAIN_TABS=['today','jobs','waiting','lists','customers','money'];
+const MAIN_TABS=['today','jobs','waiting','lists','customers','money','maaser'];
 const hv=h=>String(h||'#today').replace(/^#/,'').split('/')[0]||'today';
 let curD=(history.state&&typeof history.state.d==='number')?history.state.d:0,goPending=null;
 if(!(history.state&&typeof history.state.d==='number'))history.replaceState({d:curD},'',location.href);
@@ -1359,10 +1361,60 @@ function viewWaiting(){
   ${groups.map(([g,l])=>{const L=by(g);return L.length?`<section class="card wl wl-${g}"><div class="sec-top"><h2 class="sec">${l}</h2><span class="cnt">${L.length}</span></div><div class="list">${L.map(j=>jobLine(j,{sub:'',right:j.notes&&/slotted/i.test(j.notes)?`<span class="small muted">${esc(j.notes.replace(/ \(from old waiting list\)\./,'').replace(/^Slotted (into|in for) /,''))}</span>`:''})).join('')}</div></section>`:'';}).join('')}`;
 }
 
+/* ---------- maaser: 10% of labor + markup on paid jobs, not for Shluchim ---------- */
+const isShliach=c=>!!c&&['yes','true','x','1','y'].includes(String(c.shliach||'').toLowerCase());
+function jobPaidDate(j){const ps=jobPays(j).map(p=>p.date).filter(Boolean).sort();return ps.length?ps[ps.length-1]:(j.date||String(j.doneAt||'').slice(0,10)||'');}
+const maaserBase=j=>{const t=totals(j);return r2(t.labor+t.mup+t.ru);};
+const mzFrom=()=>{const f=String(S().maaserFrom||'');return /^\d{4}-\d{2}-\d{2}$/.test(f)?f:'';};
+const inFrom=d=>{const f=mzFrom();return !f||(d&&d>=f);};
+function maaserJobs(){return D.jobs.filter(j=>j.status==='paid'&&!isShliach(getCust(j.customerId))).map(j=>({j,d:jobPaidDate(j),base:maaserBase(j)})).filter(x=>x.base>0&&inFrom(x.d));}
+function maaserLine(j){const t=totals(j);if(!(t.total>0))return '';if(isShliach(getCust(j.customerId)))return '<p class="muted small m0">Shliach: no Maaser on this job.</p>';const m=r2(maaserBase(j)*0.1);if(!m)return '';
+  return `<p class="muted small m0">Maaser (10% of labor${t.mup?' + markup':''}): <b>${money(m)}</b>${j.status==='paid'?'':', once it’s paid'}</p>`;}
+function viewMaaser(){
+  const L=maaserJobs();const owed=r2(L.reduce((a,x)=>a+x.base*0.1,0));
+  const G=D.maaser.filter(g=>inFrom(g.date)).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+  const given=r2(G.reduce((a,g)=>a+num(g.amount),0));const left=r2(owed-given);
+  const shl=D.jobs.filter(j=>j.status==='paid'&&isShliach(getCust(j.customerId))&&inFrom(jobPaidDate(j)));
+  const M={};L.forEach(x=>{const k=(x.d||'').slice(0,7)||'—';const m=M[k]||(M[k]={n:0,base:0});m.n++;m.base+=x.base;});
+  const GM={};G.forEach(g=>{const k=(g.date||'').slice(0,7)||'—';GM[k]=(GM[k]||0)+num(g.amount);});
+  const months=[...new Set([...Object.keys(M),...Object.keys(GM)])].sort().reverse();
+  const mName=k=>k==='—'?'No date':parseYmd(k+'-01').toLocaleDateString('en-US',{month:'short',year:'numeric'});
+  const custs=D.customers.filter(c=>D.jobs.some(j=>j.customerId===c.id&&['done','unpaid','paid'].includes(j.status))).sort((a,b)=>lastKey(a.name).localeCompare(lastKey(b.name)));
+  const nShl=custs.filter(isShliach).length;
+  return `
+  <div class="tiles">
+    <div class="tile"><span>Maaser (10%)</span><b>${money0(owed)}</b><span>${L.length} paid job${L.length===1?'':'s'}</span></div>
+    <div class="tile"><span>Given</span><b>${money0(given)}</b><span>${G.length} time${G.length===1?'':'s'}</span></div>
+    <div class="tile"><span>${left>=0?'Left to give':'Given extra'}</span><b class="${left>0?'bad':'good'}">${money0(Math.abs(left))}</b></div>
+    <div class="tile"><span>Shluchim (not counted)</span><b>${shl.length}</b><span>paid job${shl.length===1?'':'s'}</span></div>
+  </div>
+  <p class="muted small m0">10% of labor and markup on paid jobs. Materials don’t count, and jobs for Shluchim don’t count.${mzFrom()?` Counting from ${fmtDateY(mzFrom())}.`:' Counting every paid job in the app.'}</p>
+  <section class="card"><h2 class="sec">Write down Maaser you gave</h2>
+    <div class="grid2">
+      <div class="f"><label class="lab" for="mz-amt">Amount ($)</label><input id="mz-amt" type="number" min="0" step="0.01" inputmode="decimal" placeholder="${left>0?r2(left):''}"></div>
+      <div class="f"><label class="lab" for="mz-date">Date</label><input id="mz-date" type="date" value="${today()}"></div>
+      <div class="f full"><label class="lab" for="mz-to">Given to</label><input id="mz-to" placeholder="Tzedakah, shul, person (optional)"></div>
+    </div>
+    <div><button class="btn p" data-act="mzAdd">Add</button></div>
+    ${G.length?`<div class="list">${G.map(g=>`<div class="item"><span class="l"><b>${money(g.amount)}${g.to?' · '+esc(g.to):''}</b><span>${g.date?esc(fmtDateY(g.date)):'No date'}${g.note?' · '+esc(g.note):''}</span></span><button class="x" data-act="mzDel" data-id="${g.id}" aria-label="Delete">×</button></div>`).join('')}</div>`:'<p class="empty small">Nothing written down yet.</p>'}
+  </section>
+  <section class="card"><h2 class="sec">By month</h2>
+    ${months.length?`<div class="tbl-wrap" style="overflow-x:auto"><table class="t"><thead><tr><th>Month</th><th>Jobs</th><th>Labor + markup</th><th>Maaser</th><th>Given</th></tr></thead><tbody>${months.map(k=>{const m=M[k]||{n:0,base:0};return `<tr><td>${mName(k)}</td><td>${m.n}</td><td>${money0(m.base)}</td><td><b>${money(r2(m.base*0.1))}</b></td><td>${GM[k]?money0(GM[k]):'–'}</td></tr>`;}).join('')}</tbody></table></div>`:'<p class="empty small">No paid jobs yet.</p>'}
+  </section>
+  <section class="card"><details ${ui.shlOpen?'open':''} data-tog="shlOpen"><summary><b>Who is a Shliach?</b> <span class="small muted">${nShl} marked</span></summary>
+    <p class="small muted">Tick a customer to mark them as a Shliach. Their jobs stop counting toward Maaser. You can also do this on the customer’s page.</p>
+    <div class="list">${custs.map(c=>`<label class="item" style="cursor:pointer"><span class="l"><b>${esc(c.name)}</b></span><input type="checkbox" data-chg="shlToggle" data-id="${c.id}" ${isShliach(c)?'checked':''} aria-label="${esc(c.name)} is a Shliach" style="width:22px;height:22px"></label>`).join('')}</div>
+  </details></section>
+  <section class="card"><h2 class="sec">Counting from</h2>
+    <p class="small muted m0">Leave empty to count every paid job in the app, or pick the day you started keeping Maaser here.</p>
+    <div class="row" style="flex-wrap:nowrap"><input id="mz-from" type="date" data-chg="maaserFrom" value="${esc(mzFrom())}" aria-label="Count Maaser from">${mzFrom()?'<button class="btn sm" data-act="mzFromClear">Count everything</button>':''}</div>
+  </section>`;
+}
+
 /* ---------- jobs ---------- */
 const isWaiting=j=>WAITING.includes(j.status)||(j.status==='scheduled'&&!j.date);
 const needsMoney=j=>['done','unpaid'].includes(j.status)&&(jobBal(j)>0||totals(j).total<=0);
-const JOB_FILTERS=[['open','Open',j=>['new','waiting','followup','scheduled'].includes(j.status)],['scheduled','On the schedule',j=>j.status==='scheduled'&&!!j.date],['unpaid','Unpaid',needsMoney],['paid','Paid',j=>j.status==='paid'],['all','All',()=>true]];
+const JOB_FILTERS=[['open','Open',j=>['new','waiting','followup','scheduled'].includes(j.status)],['waiting','Waiting list',isWaiting],['scheduled','On the schedule',j=>j.status==='scheduled'&&!!j.date],['unpaid','Unpaid',needsMoney],['paid','Paid',j=>j.status==='paid'],['all','All',()=>true]];
 function filteredJobs(){
   const f=(JOB_FILTERS.find(x=>x[0]===ui.jobFilter)||JOB_FILTERS[0])[2];const q=ui.jobSearch.trim().toLowerCase();const qd=digits(q);
   return D.jobs.filter(f).filter(j=>{if(!q)return true;const c=getCust(j.customerId)||{};return [j.title,j.description,c.name,c.phone,c.address].join(' ').toLowerCase().includes(q)||(qd.length>=3&&!/[a-z]/.test(q)&&(digits(c.phone).includes(qd)||digits(c.phone2).includes(qd)));})
@@ -1394,7 +1446,9 @@ function viewJobs(){
   if(ui.jobView==='week')return seg+viewWeek();
   if(ui.jobView==='month')return seg+viewMonth();
   return seg+`<div class="chips" role="group" aria-label="Filter">${JOB_FILTERS.map(([k,l,f])=>`<button class="chip" data-act="jobFilter" data-k="${k}" aria-pressed="${ui.jobFilter===k}">${l} <span class="n">${D.jobs.filter(f).length}</span></button>`).join('')}</div>
-  <div class="row" style="flex-wrap:nowrap"><input type="search" id="job-search" data-inp="jobSearch" placeholder="Search job, customer, phone, address" value="${esc(ui.jobSearch)}" aria-label="Search jobs">
+  ${ui.jobFilter==='waiting'?viewWaiting():jobListPart()}`;
+}
+function jobListPart(){return `  <div class="row" style="flex-wrap:nowrap"><input type="search" id="job-search" data-inp="jobSearch" placeholder="Search job, customer, phone, address" value="${esc(ui.jobSearch)}" aria-label="Search jobs">
     <select id="job-sort" data-chg="jobSort" style="width:auto;flex-shrink:0" aria-label="Sort jobs">${JOB_SORTS.map(([k,l])=>`<option value="${k}" ${ui.jobSort===k?'selected':''}>${l}</option>`).join('')}</select></div>
   <section class="card" id="job-list">${jobRows()}</section>`;
 }
@@ -1549,6 +1603,7 @@ function viewJob(id){
     </div>
     <div class="money">${num(j.hoursWorked)>0?`<span>Time worked</span><span>${fmtHM(j.hoursWorked)}</span>`:''}<span>Labor</span><span>${money(t.labor)}</span>${t.mat?`<span>Materials${t.mup?` <span class="small muted">(${money(t.matCost)}${num(j.matMarkup)?' + '+num(j.matMarkup)+'%':''}${num(j.matMarkupFlat)?' + '+money0(num(j.matMarkupFlat)):''})</span>`:''}</span><span>${money(t.mat)}</span>`:''}${t.ru?`<span>Rounded up</span><span>${money(t.ru)}</span>`:''}<span class="tot">Total</span><span class="tot">${money(t.total)}</span>${paid?`<span>Paid</span><span class="good">${money(paid)}</span>`:''}<span class="bal">Balance</span><span class="bal ${bal>0&&['done','unpaid'].includes(j.status)?'bad':''}">${money(bal)}</span></div>
     ${t.ru||(t.base>0&&Math.abs(t.base-Math.round(t.base))>0.004)?`<div><button class="btn sm" data-act="roundUp" data-id="${j.id}">${t.ru?'Undo round up':'Round up to '+money(Math.ceil(t.base-0.005))}</button></div>`:''}
+    ${maaserLine(j)}
     ${pays.length?`<div class="list">${pays.map(p=>`<div class="item"><span class="l"><b>${money(p.amount)} · ${esc(p.method||'')}</b><span>${esc(fmtDateY(p.date))}${p.note?' · '+esc(p.note):''}</span></span><button class="x" data-act="payDel" data-id="${p.id}" aria-label="Delete payment">×</button></div>`).join('')}</div>`:''}
     ${ui.payFor===j.id?`<div class="card" style="background:var(--sunk)"><div class="grid3"><div class="f"><label class="lab" for="pay-amt">Amount</label><input id="pay-amt" type="number" min="0" step="0.01" inputmode="decimal" value="${bal||''}"></div><div class="f"><label class="lab" for="pay-m">How</label><select id="pay-m">${METHODS.map(m=>`<option>${m}</option>`).join('')}</select></div><div class="f"><label class="lab" for="pay-d">Date</label><input id="pay-d" type="date" value="${today()}"></div></div><div class="row end"><button class="btn ghost" data-act="payCancel">Cancel</button><button class="btn g" data-act="paySave" data-id="${j.id}">Save payment</button></div></div>`
       :`<div class="row"><button class="btn p wide" data-act="invoiceSend" data-id="${j.id}">Send invoice (PDF)</button><button class="btn wide" data-act="msgJob" data-id="${j.id}" data-k="invoice">Text invoice</button></div>
@@ -1620,6 +1675,7 @@ function viewCustomer(id){
       <div class="f full"><label class="lab" for="c-email">Email</label><input id="c-email" type="email" data-chg="cust" data-id="${c.id}" data-k="email" value="${esc(c.email)}"></div>
       <div class="f full"><label class="lab" for="c-notes">Notes</label><textarea id="c-notes" rows="3" data-chg="cust" data-id="${c.id}" data-k="notes" placeholder="Parking, door code, pets, preferences">${esc(c.notes)}</textarea></div>
       <div class="f"><label class="lab" for="c-source">How they found you</label><select id="c-source" data-chg="cust" data-id="${c.id}" data-k="source"><option value="">Not set</option>${SOURCES.map(o=>`<option ${c.source===o?'selected':''}>${o}</option>`).join('')}${c.source&&!SOURCES.includes(c.source)?`<option selected>${esc(c.source)}</option>`:''}</select></div>
+      <label class="row full shl" style="flex-wrap:nowrap"><input type="checkbox" id="c-shliach" data-chg="custBool" data-id="${c.id}" data-k="shliach" ${isShliach(c)?'checked':''}><span><b>Shliach</b> <span class="small muted">· jobs for them don’t count toward Maaser</span></span></label>
       <div class="f"><label class="lab" for="c-tags">Tags</label><input id="c-tags" data-chg="cust" data-id="${c.id}" data-k="tags" value="${esc(c.tags)}" placeholder="Shul, landlord, VIP"></div>
     </div>
   </section>
@@ -1780,6 +1836,9 @@ const A={
     else if(!['unpaid'].includes(j.status))put('Jobs',Object.assign({},j,{status:'unpaid',invoicedAt:j.invoicedAt||nowIso(),doneAt:j.doneAt||nowIso()}),true);
     render();toast(bal<=0?'Paid in full!':`Payment saved · ${money0(bal)} left`);
   },
+  mzAdd:()=>{const a=num(($('#mz-amt')||{}).value);if(!(a>0)){toast('Type how much you gave');return;}put('Maaser',{id:uid('mz'),date:($('#mz-date')||{}).value||today(),amount:a,to:(($('#mz-to')||{}).value||'').trim(),note:''});toast('Saved '+money(a));},
+  mzDel:el=>{const g=D.maaser.find(x=>x.id===el.dataset.id);if(!g)return;const was=clone(g);del('Maaser',g.id);toast('Removed',()=>put('Maaser',was));},
+  mzFromClear:()=>{D.settings.maaserFrom='';saveSettings();},
   payDel:el=>{const p=D.payments.find(x=>x.id===el.dataset.id);if(!p)return;const was=clone(p);del('Payments',p.id);const j=getJob(p.jobId);if(j&&j.status==='paid'&&jobBal(j)>0)put('Jobs',Object.assign({},j,{status:'unpaid'}));toast('Payment removed',()=>put('Payments',was));},
   invoiceSend:async el=>{
     const j=getJob(el.dataset.id);if(!j)return;if(totals(j).total<=0){toast('Add the price or hours worked first');return;}
@@ -1963,6 +2022,9 @@ document.addEventListener('change',e=>{
   if(k==='jobhm'){const id=el.dataset.id;const h=$('#j-hwh'),m=$('#j-hwm');let mv=m?m.value:'';if(num(mv)>59&&m){const extra=Math.floor(num(mv)/60);if(h)h.value=String(num(h.value)+extra);mv=String(num(mv)%60);m.value=mv;}edPut('job:'+id,{hoursWorked:hmJoin(h?h.value:'',mv)});render();return;}
   if(k==='job'){const j0=getJob(el.dataset.id);if(!j0)return;const ek='job:'+j0.id;const j=Object.assign({},j0,ED[ek]||{});const ch={[el.dataset.k]:v};
     if(el.dataset.k==='priceType'&&String(v).startsWith('rate:')){const r=(S().rates||[])[num(v.split(':')[1])];if(!r)return;Object.assign(ch,{priceType:'hourly',serviceFee:num(r.fee),includedHours:num(r.inc),hourlyRate:num(r.rate)});}if(el.dataset.k==='date'&&v&&WAITING.includes(j.status))ch.status='scheduled';edPut(ek,ch);render();}
+  else if(k==='custBool'){const c=getCust(el.dataset.id);if(!c)return;edPut('cust:'+c.id,{[el.dataset.k]:el.checked?'yes':''});render();}
+  else if(k==='shlToggle'){const c=getCust(el.dataset.id);if(!c)return;ui.shlOpen=true;put('Customers',Object.assign({},c,{shliach:el.checked?'yes':''}));}
+  else if(k==='maaserFrom'){D.settings.maaserFrom=el.value||'';saveSettings();}
   else if(k==='cust'){const c=getCust(el.dataset.id);if(!c)return;edPut('cust:'+c.id,{[el.dataset.k]:['phone','phone2'].includes(el.dataset.k)?fmtPhone(v):v});render();}
   else if(k==='rate'){const i=num(el.dataset.i);const cur=edSet();const r=Object.assign({},(cur.rates||[])[i]);r[el.dataset.k]=el.dataset.k==='name'?v:num(v);edPut('set',{rates:(cur.rates||[]).map((x,n)=>n===i?r:x)});render();}
   else if(k==='defRate'){edPut('set',{defaultRate:num(el.value)});render();}
