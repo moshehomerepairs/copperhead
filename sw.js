@@ -1,6 +1,6 @@
 // Keeps the app opening even with no signal. Your data is never stored here.
-const CACHE = 'copperhead-v23';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './mark.png', './mhr-icon-192.png', './mhr-icon-512.png', './mhr-icon-180.png', './mhr-quick-96.png', './mhr-quick-192.png'];
+const CACHE = 'copperhead-v26';
+const SHELL = ['./', './index.html', './manifest.webmanifest', './mark.png', './ch-icon-192.png', './ch-icon-512.png', './ch-icon-180.png', './ch-icon-maskable-512.png', './ch-quick-96.png', './ch-quick-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

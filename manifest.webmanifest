@@ -4,21 +4,21 @@
   "start_url": "./#today",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#F2F3EE",
+  "background_color": "#1F3D37",
   "theme_color": "#245F8F",
   "icons": [
     {
-      "src": "mhr-icon-192.png",
+      "src": "ch-icon-192.png",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "mhr-icon-512.png",
+      "src": "ch-icon-512.png",
       "sizes": "512x512",
       "type": "image/png"
     },
     {
-      "src": "mhr-icon-512.png",
+      "src": "ch-icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -32,12 +32,12 @@
       "url": "./#quick/voice",
       "icons": [
         {
-          "src": "mhr-quick-96.png",
+          "src": "ch-quick-96.png",
           "sizes": "96x96",
           "type": "image/png"
         },
         {
-          "src": "mhr-quick-192.png",
+          "src": "ch-quick-192.png",
           "sizes": "192x192",
           "type": "image/png"
         }
